@@ -1,0 +1,58 @@
+---
+- name: Backup PAM Configuration Files
+  block:
+    - name: Display backup directory location
+      debug:
+        msg: "Creating PAM configuration backup at: {{ pam_backup_dir }}"
+
+    - name: Create backup directory with timestamp
+      file:
+        path: "{{ pam_backup_dir }}"
+        state: directory
+        mode: '0755'
+
+    - name: Backup common-auth file
+      copy:
+        src: /etc/pam.d/common-auth
+        dest: "{{ pam_backup_dir }}/common-auth"
+        remote_src: yes
+        mode: '0644'
+
+    - name: List backed up files
+      find:
+        paths: "{{ pam_backup_dir }}"
+        file_type: file
+      register: backed_up_files
+
+    - name: Display backed up files
+      debug:
+        msg: |
+          ✓ Successfully backed up {{ backed_up_files.files | length }} PAM configuration files:
+          {% for file in backed_up_files.files %}
+          - {{ file.path | basename }}
+          {% endfor %}
+          
+          Backup location: {{ pam_backup_dir }}
+
+    - name: Create backup metadata file
+      copy:
+        content: |
+          PAM Configuration Backup
+          Created: {{ ansible_date_time.iso8601 }}
+          Playbook: YubiKey U2F PAM Configuration
+          Hostname: {{ ansible_hostname }}
+          User: {{ ansible_user_id }}
+          
+          Backed up files:
+          {% for file in backed_up_files.files %}
+          - {{ file.path | basename }}
+          {% endfor %}
+          
+          To restore from this backup:
+          sudo cp {{ pam_backup_dir }}/* /etc/pam.d/
+        dest: "{{ pam_backup_dir }}/README.txt"
+        mode: '0644'
+
+    - name: Backup completed
+      debug:
+        msg: "✓ PAM configuration backup completed successfully"

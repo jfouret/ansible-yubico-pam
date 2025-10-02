@@ -1,0 +1,46 @@
+---
+- name: Configure PAM for YubiKey U2F Authentication
+  block:
+    - name: Display configuration target
+      debug:
+        msg: "Configuring /etc/pam.d/common-auth for YubiKey U2F authentication"
+
+    - name: Add YubiKey U2F to common-auth
+      lineinfile:
+        path: /etc/pam.d/common-auth
+        line: "auth\trequired\t\t\tpam_u2f.so authfile={{ u2f_keys_path }}"
+        insertafter: EOF
+        state: present
+        backup: no
+      register: pam_config_result
+
+    - name: Display configuration result
+      debug:
+        msg: "common-auth: {{ 'CHANGED' if pam_config_result.changed else 'ALREADY CONFIGURED' }}"
+
+    - name: Verify PAM configuration was applied
+      shell: grep -c "pam_u2f.so authfile={{ u2f_keys_path }}" /etc/pam.d/common-auth || echo "0"
+      register: verify_result
+      changed_when: false
+      failed_when: verify_result.stdout | int == 0
+
+    - name: Find all services using common-auth
+      shell: grep -l '@include common-auth\|substack.*common-auth' /etc/pam.d/* 2>/dev/null | xargs -n1 basename | sort | uniq
+      register: services_using_common_auth
+      changed_when: false
+
+    - name: Display verification summary
+      debug:
+        msg: |
+          ✓ YubiKey U2F authentication configured in /etc/pam.d/common-auth
+          
+          This affects {{ services_using_common_auth.stdout_lines | length }} services:
+          {% for service in services_using_common_auth.stdout_lines %}
+          - {{ service }}
+          {% endfor %}
+          
+          All services using common-auth now require YubiKey for authentication.
+
+    - name: PAM configuration completed
+      debug:
+        msg: "✓ PAM configuration completed successfully"

@@ -1,0 +1,70 @@
+---
+- name: YubiKey Registration Verification
+  block:
+    - name: Check if u2f_keys file exists
+      stat:
+        path: "{{ u2f_keys_path }}"
+      register: u2f_keys_stat
+
+    - name: Fail if u2f_keys file does not exist
+      fail:
+        msg: |
+          YubiKey u2f_keys file not found at {{ u2f_keys_path }}
+          
+          Please register your YubiKey first:
+          1. mkdir -p /etc/Yubico
+          2. pamu2fcfg | sudo tee /etc/Yubico/u2f_keys
+          3. For backup keys: pamu2fcfg -n | sudo tee -a /etc/Yubico/u2f_keys
+      when: not u2f_keys_stat.stat.exists
+
+    - name: Verify u2f_keys file is readable
+      assert:
+        that:
+          - u2f_keys_stat.stat.readable
+        fail_msg: "u2f_keys file at {{ u2f_keys_path }} is not readable"
+        success_msg: "u2f_keys file is readable"
+
+    - name: Check u2f_keys file is not empty
+      assert:
+        that:
+          - u2f_keys_stat.stat.size > 0
+        fail_msg: "u2f_keys file at {{ u2f_keys_path }} is empty"
+        success_msg: "u2f_keys file contains data"
+
+    - name: Read u2f_keys file content
+      slurp:
+        src: "{{ u2f_keys_path }}"
+      register: u2f_keys_content
+
+    - name: Decode and validate u2f_keys format
+      set_fact:
+        u2f_keys_text: "{{ u2f_keys_content.content | b64decode }}"
+
+    - name: Verify u2f_keys file format (contains username and key data)
+      assert:
+        that:
+          - u2f_keys_text | regex_search('^[a-zA-Z0-9_-]+:')
+        fail_msg: |
+          u2f_keys file format appears invalid. Expected format:
+          username:keyhandle,publickey,options
+        success_msg: "u2f_keys file format is valid"
+
+    - name: Count registered YubiKeys
+      set_fact:
+        yubikey_count: "{{ u2f_keys_text | regex_findall('^[a-zA-Z0-9_-]+:', multiline=True) | length }}"
+
+    - name: Display registered YubiKeys count
+      debug:
+        msg: "✓ Found {{ yubikey_count }} YubiKey(s) registered in {{ u2f_keys_path }}"
+
+    - name: Warn if only one YubiKey is registered
+      debug:
+        msg: |
+          WARNING: Only one YubiKey is registered. 
+          It is strongly recommended to register a backup YubiKey to prevent lockout.
+          To add a backup: pamu2fcfg -n | sudo tee -a /etc/Yubico/u2f_keys
+      when: yubikey_count | int == 1
+
+    - name: YubiKey verification completed
+      debug:
+        msg: "✓ YubiKey verification passed successfully"

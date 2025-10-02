@@ -1,0 +1,71 @@
+---
+- name: Service Reload and Notifications
+  block:
+    - name: Check if PAM configuration was changed
+      set_fact:
+        pam_changes_made: "{{ pam_config_result.changed }}"
+
+    - name: Display service reload information
+      debug:
+        msg: |
+          ═══════════════════════════════════════════════════════════════
+          
+          ⚠️  IMPORTANT INFORMATION ABOUT PAM CHANGES
+          
+          ═══════════════════════════════════════════════════════════════
+          
+          PAM configuration has been updated. No automatic service restarts
+          are performed to prevent potential lockouts.
+          
+          The changes will take effect:
+          - For new login sessions immediately
+          - For graphical login (GDM) on next lock/logout
+          - For TTY terminals on next login
+          - For sudo/su commands immediately
+          
+          ═══════════════════════════════════════════════════════════════
+      when: pam_changes_made
+
+    - name: Display testing recommendations
+      debug:
+        msg: |
+          
+          🔒 CRITICAL SAFETY INSTRUCTIONS
+          
+          Before logging out or restarting, you MUST test YubiKey authentication:
+          
+          1. Keep this terminal session open (your sudo is active)
+          
+          2. Test sudo in a NEW terminal:
+             $ sudo ls
+             → Should prompt for password + YubiKey touch
+          
+          3. Test screen lock (if using graphical session):
+             - Lock screen (Super+L)
+             - Unlock with password + YubiKey
+          
+          4. Test TTY login (optional):
+             - Press Ctrl+Alt+F3
+             - Login with username, password + YubiKey
+             - Press Ctrl+Alt+F2 to return to graphical session
+          
+          5. Test su command in a NEW terminal:
+             $ su - {{ ansible_user_id }}
+             → Should prompt for password + YubiKey touch
+          
+          ⚠️  DO NOT close this terminal until testing is complete!
+          ⚠️  If locked out, boot from live USB and restore from backup:
+              {{ pam_backup_dir }}
+          
+      when: pam_changes_made
+
+    - name: No changes notification
+      debug:
+        msg: |
+          ✓ No PAM configuration changes were needed.
+          All files were already properly configured.
+      when: not pam_changes_made
+
+    - name: Service reload completed
+      debug:
+        msg: "✓ Service reload notifications completed"

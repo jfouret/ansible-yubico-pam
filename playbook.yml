@@ -1,0 +1,31 @@
+---
+- name: Configure YubiKey U2F PAM authentication on Ubuntu 24.04
+  hosts: localhost
+  connection: local
+  become: yes
+  become_method: sudo
+
+  vars:
+    u2f_keys_path: "/etc/Yubico/u2f_keys"
+    pam_backup_dir: "{{ playbook_dir }}/pam_backup_{{ ansible_date_time.iso8601_basic_short }}"
+
+  pre_tasks:
+    - name: Display starting message
+      debug:
+        msg: "Starting YubiKey U2F PAM configuration for Ubuntu 24.04"
+
+  tasks:
+    - name: Include system validation tasks
+      include_tasks: tasks/system_checks.yml
+
+    - name: Include YubiKey verification tasks
+      include_tasks: tasks/yubikey_verification.yml
+
+    - name: Include PAM backup tasks
+      include_tasks: tasks/pam_backup.yml
+
+    - name: Include PAM configuration tasks
+      include_tasks: tasks/pam_configuration.yml
+
+    - name: Include service reload and notification tasks
+      include_tasks: tasks/service_reload.yml

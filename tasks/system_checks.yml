@@ -1,0 +1,52 @@
+---
+- name: System Validation and Package Checks
+  block:
+    - name: Check OS distribution
+      assert:
+        that:
+          - ansible_distribution == "Ubuntu"
+        fail_msg: "This playbook is designed for Ubuntu only. Current OS: {{ ansible_distribution }}"
+        success_msg: "OS check passed: {{ ansible_distribution }}"
+
+    - name: Check OS version
+      assert:
+        that:
+          - ansible_distribution_version == "24.04"
+        fail_msg: "This playbook requires Ubuntu 24.04. Current version: {{ ansible_distribution_version }}"
+        success_msg: "Version check passed: Ubuntu {{ ansible_distribution_version }}"
+
+    - name: Install software-properties-common (for add-apt-repository)
+      apt:
+        name: software-properties-common
+        state: present
+        update_cache: no
+
+    - name: Add Yubico stable PPA
+      apt_repository:
+        repo: ppa:yubico/stable
+        state: present
+        update_cache: yes
+
+    - name: Install/upgrade libpam-u2f and pamu2fcfg from Yubico PPA
+      apt:
+        name:
+          - libpam-u2f
+          - pamu2fcfg
+        state: latest
+        update_cache: yes
+
+    - name: Gather package facts after installation
+      package_facts:
+        manager: apt
+
+    - name: Extract installed version from package facts
+      set_fact:
+        pam_u2f_version: "{{ ansible_facts.packages['libpam-u2f'][0].version | regex_replace('^[0-9]+:', '') | regex_replace('-.*$', '') }}"
+
+    - name: Display installed libpam-u2f version
+      debug:
+        msg: "✓ Installed latest libpam-u2f version: {{ pam_u2f_version }} from Yubico PPA"
+
+    - name: System checks completed
+      debug:
+        msg: "✓ All system checks passed successfully"
